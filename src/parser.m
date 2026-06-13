@@ -594,12 +594,11 @@ fn is_ws_byte(const b: u8) bool {
     right: &[u8],
 
     fn Parser(&[u8]).parse(const self: &Delimited, const input: *&[u8]) !&[u8] {
-        const start_ptr = (input.*).ptr;
-        const start_len = input.len;
+        const original = input.*[0..input.len];
         literal(self.left).parse(input)!;
         take_until(self.right.ptr[0]).parse(input)!;
         literal(self.right).parse(input)!;
-        slice(u8) { ptr: start_ptr, len: start_len - input.len }
+        original[0..(original.len - input.len)]
     }
 
     fn Parser(&[u8]).peek(const self: &Delimited, const input: &[u8]) !&[u8] {
@@ -633,8 +632,7 @@ fn is_ws_byte(const b: u8) bool {
     bounds: range,
 
     fn Parser(&[u8]).parse(const self: &Repeat(P), const input: *&[u8]) !&[u8] {
-        const start_ptr = (input.*).ptr;
-        const start_len = input.len;
+        const original = input.*[0..input.len];
         // Required minimum: any failure here propagates.
         for _ in 0..self.bounds.start {
             self.parser.parse(input)!;
@@ -647,15 +645,14 @@ fn is_ws_byte(const b: u8) bool {
         // degenerate `..0` range (end == 0 allows nothing extra).
         if self.bounds.end > self.bounds.start {
             for _ in self.bounds.start..self.bounds.end - 1 {
-                const saved_ptr = (input.*).ptr;
-                const saved_len = input.len;
+                const saved = input.*[0..input.len];
                 if err(_) = self.parser.parse(input) {
-                    input.* = slice(u8) { ptr: saved_ptr, len: saved_len };
+                    input.* = saved;
                     break;
                 }
             }
         }
-        slice(u8) { ptr: start_ptr, len: start_len - input.len }
+        original[0..(original.len - input.len)]
     }
 
     fn Parser(&[u8]).peek(const self: &Repeat(P), const input: &[u8]) !&[u8] {
@@ -687,11 +684,9 @@ fn is_ws_byte(const b: u8) bool {
     parser: P,
 
     fn Parser(&[u8]).parse(const self: &Span(T, P), const input: *&[u8]) !&[u8] {
-        const start_ptr = (input.*).ptr;
-        const start_len = input.len;
+        const original = input.*[0..input.len];
         self.parser.parse(input)!;
-        const consumed = start_len - input.len;
-        slice(u8) { ptr: start_ptr, len: consumed }
+        original[0..(original.len - input.len)]
     }
 
     fn Parser(&[u8]).peek(const self: &Span(T, P), const input: &[u8]) !&[u8] {
@@ -735,15 +730,14 @@ fn is_ws_byte(const b: u8) bool {
             out.push(v);
             var keep = true;
             while keep {
-                const saved_ptr = (input.*).ptr;
-                const saved_len = input.len;
+                const saved = input.*[0..input.len];
                 if ok(_) = self.separator.parse(input) {
                     if ok(v2) = self.parser.parse(input) {
                         out.push(v2);
                         continue;
                     }
                 }
-                input.* = slice(u8) { ptr: saved_ptr, len: saved_len };
+                input.* = saved;
                 keep = false;
             }
         }
@@ -775,15 +769,14 @@ fn is_ws_byte(const b: u8) bool {
     parsers: tuple(Ps),
 
     fn Parser(&[u8]).parse(const self: &OptionalParser(Ps), const input: *&[u8]) !&[u8] {
-        const start_ptr = (input.*).ptr;
-        const start_len = input.len;
+        const original = input.*[0..input.len];
         @compile for p in self.parsers {
             if err(_) = p.parse(input) {
-                input.* = slice(u8) { ptr: start_ptr, len: start_len };
-                return slice(u8) { ptr: start_ptr, len: 0 };
+                input.* = original;
+                return original[0..0];
             }
         }
-        slice(u8) { ptr: start_ptr, len: start_len - input.len }
+        original[0..(original.len - input.len)]
     }
 
     fn Parser(&[u8]).peek(const self: &OptionalParser(Ps), const input: &[u8]) !&[u8] {
